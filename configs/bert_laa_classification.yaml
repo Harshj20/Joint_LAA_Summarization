@@ -1,0 +1,50 @@
+# Example: BERT (encoder-only) + LAA classifier head
+# Experiment: classification with Label-Aware Attention
+
+experiment_name: bert_laa_classification
+
+task_type: classification
+
+backbone:
+  model_name_or_path: bert-base-uncased
+  source: encoder_only
+  layer_index: -1          # use last layer hidden states via hook
+  freeze: false
+  use_peft: false
+
+head:
+  head_type: laa
+  num_labels: 4
+  label_names:
+    - "world"
+    - "sports"
+    - "business"
+    - "science"
+  num_attention_heads: 8
+  dropout: 0.1
+  pooling: cls             # irrelevant for LAA but kept for schema completeness
+
+training:
+  output_dir: ./outputs/bert_laa_classification
+  num_train_epochs: 5
+  per_device_train_batch_size: 32
+  per_device_eval_batch_size: 64
+  gradient_accumulation_steps: 1
+  learning_rate: 2e-5
+  backbone_learning_rate: 1e-5    # lower LR for pretrained backbone
+  head_learning_rate: 1e-4        # higher LR for fresh head
+  weight_decay: 0.01
+  warmup_ratio: 0.06
+  lr_scheduler_type: cosine
+  eval_strategy: epoch
+  bf16: true
+  logging_steps: 50
+  save_steps: 500
+  save_total_limit: 2
+  seed: 42
+
+data:
+  dataset_name: ag_news
+  source_column: text
+  label_column: label
+  max_source_length: 256

@@ -1,0 +1,42 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "experiment-trainer"
+version = "0.1.0"
+description = "Unified experiment trainer for structured prediction with Small Language Models (LAA variants)"
+requires-python = ">=3.9"
+authors = [
+    { name = "Antigravity" }
+]
+dependencies = [
+    "torch>=2.3.0",
+    "transformers>=4.41.0",
+    "accelerate>=0.30.0",
+    "peft>=0.11.0",
+    "datasets>=2.19.0",
+    "evaluate>=0.4.1",
+    "bert-score>=0.3.13",
+    "rouge-score>=0.1.2",
+    "pydantic>=2.6.0",
+    "omegaconf>=2.3.0",
+    "einops>=0.7.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-cov>=5.0",
+    "pytest-timeout>=2.3",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/experiment_trainer"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+markers = [
+    "slow: marks tests as slow (requires GPU or large model downloads)",
+]

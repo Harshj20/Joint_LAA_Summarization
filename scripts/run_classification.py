@@ -1,0 +1,102 @@
+"""
+run_classification.py — End-to-end classification training script.
+
+Usage:
+    python scripts/run_classification.py --config configs/bert_laa_classification.yaml
+
+Supports all head types: linear, mlp, laa, multi_head_laa, enc_init_laa
+"""
+
+from __future__ import annotations
+
+import argparse
+import logging
+
+from datasets import load_dataset
+from transformers import AutoTokenizer
+
+from experiment_trainer.config import ExperimentConfig
+from experiment_trainer.data.collator import ClassificationCollator, ExperimentDataset
+from experiment_trainer.metrics import make_hf_compute_metrics
+from experiment_trainer.modeling.model import ExperimentModel
+from experiment_trainer.trainer import ExperimentTrainer
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s — %(message)s",
+)
+logger = logging.getLogger(__name__)
+
+
+def main(args: argparse.Namespace) -> None:
+    logger.info("Loading config from %s", args.config)
+    cfg = ExperimentConfig.from_yaml(args.config)
+
+    # Tokenizer
+    tok_path = cfg.backbone.tokenizer_name_or_path or cfg.backbone.model_name_or_path
+    tokenizer = AutoTokenizer.from_pretrained(tok_path)
+
+    # Load HuggingFace dataset
+    data_cfg = cfg.data
+    if data_cfg.dataset_name:
+        raw = load_dataset(data_cfg.dataset_name, data_cfg.dataset_config_name)
+    else:
+        raw = load_dataset(
+            "json",
+            data_files={
+                "train": data_cfg.train_file,
+                "validation": data_cfg.validation_file,
+            },
+        )
+
+    train_ds = ExperimentDataset.from_config(raw["train"], tokenizer, cfg.task_type, data_cfg)
+    eval_ds = ExperimentDataset.from_config(
+        raw.get("validation", raw.get("test", raw["train"])),
+        tokenizer,
+        cfg.task_type,
+        data_cfg,
+    )
+
+    # Build model
+    logger.info("Building model with head_type=%s", cfg.head.head_type)
+    model = ExperimentModel.from_config(cfg, tokenizer=tokenizer)
+
+    # Label mapping for metrics
+    id2label = dict(enumerate(cfg.head.label_names)) if cfg.head.label_names else None
+
+    # Collator
+    collator = ClassificationCollator(
+        tokenizer=tokenizer,
+        max_length=data_cfg.max_source_length,
+    )
+
+    # Metrics
+    compute_metrics = make_hf_compute_metrics(
+        task_type="classification",
+        id2label=id2label,
+    )
+
+    # Trainer
+    trainer = ExperimentTrainer.from_config(
+        model=model,
+        config=cfg,
+        train_dataset=train_ds,
+        eval_dataset=eval_ds,
+        data_collator=collator,
+        tokenizer=tokenizer,
+        compute_metrics=compute_metrics,
+    )
+
+    logger.info("Starting training…")
+    trainer.train(resume_from_checkpoint=cfg.training.resume_from_checkpoint)
+
+    # Save
+    logger.info("Saving model to %s", cfg.training.output_dir)
+    model.save_pretrained(cfg.training.output_dir)
+    tokenizer.save_pretrained(cfg.training.output_dir)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Run classification experiment.")
+    parser.add_argument("--config", required=True, help="Path to ExperimentConfig YAML.")
+    main(parser.parse_args())

@@ -1,0 +1,51 @@
+# Example: T5-small encoder + LAA seq2seq head
+# Experiment: structured output with Label-Aware Attention decoder memory
+
+experiment_name: t5_laa_seq2seq
+
+task_type: seq2seq
+
+backbone:
+  model_name_or_path: t5-small
+  source: encoder_decoder      # extract encoder from T5
+  layer_index: -1
+  freeze: false
+  use_peft: false
+
+head:
+  head_type: laa
+  decoder_model_name_or_path: t5-small    # decoder reuses T5
+  num_queries: 32                          # 32 LAA slots as decoder memory
+  num_attention_heads: 8
+  hidden_dim: 512
+  dropout: 0.1
+  label_smoothing: 0.1
+
+training:
+  output_dir: ./outputs/t5_laa_seq2seq
+  num_train_epochs: 10
+  per_device_train_batch_size: 16
+  per_device_eval_batch_size: 32
+  gradient_accumulation_steps: 2
+  learning_rate: 5e-5
+  backbone_learning_rate: 2e-5
+  head_learning_rate: 5e-4
+  weight_decay: 0.01
+  warmup_ratio: 0.05
+  lr_scheduler_type: linear
+  eval_strategy: epoch
+  predict_with_generate: true
+  generation_max_length: 64
+  bf16: true
+  logging_steps: 50
+  save_steps: 500
+  save_total_limit: 2
+  seed: 42
+
+data:
+  dataset_name: cnn_dailymail
+  dataset_config_name: "3.0.0"
+  source_column: article
+  target_column: highlights
+  max_source_length: 512
+  max_target_length: 128
